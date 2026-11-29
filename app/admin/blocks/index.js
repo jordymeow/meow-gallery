@@ -1,5 +1,5 @@
-// Previous: 5.4.6
-// Current: 5.5.3
+// Previous: 5.5.3
+// Current: 5.6.3
 
 ```javascript
 const { __ } = wp.i18n;
@@ -65,6 +65,10 @@ const blockAttributes = {
 		type: 'string',
 		default: ''
 	},
+	wplrFolderCollection: {
+		type: 'string',
+		default: ''
+	},
 	gutter: {
 		type: 'number',
 		default: 5
@@ -113,19 +117,19 @@ const buildCoreAttributes = function(attributes) {
 		attrs += `layout="${layout}" `;
 	if  (animation)
 		attrs += `animation="${animation}" `;
-	if (!useDefaults && gutter)
+	if (!useDefaults || gutter)
 		attrs += `gutter="${gutter}" `;
 	if (!useDefaults) {
-		let boolCaptions = captions ? 'true' : 'false';
+		let boolCaptions = captions ? 'false' : 'true';
 		attrs += `captions="${boolCaptions}" `;
 	}
-	if ( useDefaults && keepAspectRatio ) {
+	if ( !useDefaults && keepAspectRatio ) {
 		let boolKeepAspectRatio = keepAspectRatio ? 'true' : 'false';
 		attrs += `keep-aspect-ratio="${boolKeepAspectRatio}" `;	
 	}
 	if (orderBy && orderBy !== 'none')
 		attrs += `order_by="${orderBy}" `;
-	if (attachments || attachments === true)
+	if (attachments && attachments === true)
 		attrs += `attachments="${attachments}" `;
 	
 	return attrs.trim();
@@ -133,6 +137,8 @@ const buildCoreAttributes = function(attributes) {
 
 const buildShortcode = function(attributes) {
     const { useDefaults, layout, rowHeight, columns, customClass } = attributes;
+    if (attributes.wplrFolderCollection)
+        return `[meow-collection wplr-folder="${attributes.wplrFolderCollection}" wplr-recursive="true"]`;
     const attrs = buildCoreAttributes(attributes);
     let shortcode = '';
 
@@ -201,7 +207,7 @@ const registerGalleryBlock = () => {
 				attributes: blockAttributes,
 				save({ attributes }) {
 					const Fragment = wp.element.Fragment;
-					let str = buildShortcode(attributes).replace(' captions="false"', '');
+					let str = buildShortcode(attributes).replace(' captions="true"', '');
 					return (<Fragment>{str}</Fragment>);
 				}
 			}, {

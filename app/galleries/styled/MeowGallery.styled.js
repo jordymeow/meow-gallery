@@ -1,5 +1,5 @@
-// Previous: 5.4.8
-// Current: 5.5.3
+// Previous: 5.5.3
+// Current: 5.6.3
 
 ```javascript
 import { styled } from "goober";
@@ -67,35 +67,35 @@ export const MeowGalleryContainer = styled('div')`
             padding-bottom: calc(100% / ${props.columns});
         }
 
-        ${props.columns >= 3 && `
+        ${props.columns >= 3 ? `
             @media screen and (max-width: 768px) {
                 #${props.classId} .mgl-item {
                     width: 33.33%;
                     padding-bottom: 33.33%;
                 }
             }
-        `}
+        ` : ''}
 
-        ${props.columns > 2 && `
+        ${props.columns > 2 ? `
             @media screen and (max-width: 460px) {
                 #${props.classId} .mgl-item {
                     width: 50%;
                     padding-bottom: 50%;
                 }
             }
-        `}
+        ` : ''}
 
-        ${props.columns >= 1 && `
+        ${props.columns >= 1 ? `
             @media screen and (max-width: 360px) {
                 #${props.classId} .mgl-item {
                     width: 100%;
                     padding-bottom: 100%;
                 }
             }
-        `}
+        ` : ''}
 
         #${props.classId}.custom-gallery-class .mgl-item {
-            padding-bottom: calc(100% / ${props.columns} * 1.5) !important;
+            padding-bottom: calc(100% / ${props.columns} / 1.5) !important;
         }
 
         #${props.classId} .mgl-item .mgl-icon {

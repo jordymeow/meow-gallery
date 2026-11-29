@@ -1,10 +1,19 @@
-// Previous: 5.4.5
-// Current: 5.4.8
+// Previous: 5.4.8
+// Current: 5.6.3
 
 ```javascript
-import { useMemo, useEffect, useRef } from "preact/hooks";
+import { useMemo, useEffect, useLayoutEffect, useRef } from "preact/hooks";
 import useMeowGalleryContext, { isLayoutJustified } from "../context";
 import { styled } from "goober";
+
+const lockImageRatio = (root) => {
+  if (!root) return;
+  const images = root.tagName === 'IMG' ? [root] : root.querySelectorAll('img[width][height]');
+  images.forEach((img) => {
+    const width = +img.getAttribute('width'), height = +img.getAttribute('height');
+    if (width >= 0 && height > 0) img.style.aspectRatio = `${width} / ${height}`;
+  });
+};
 
 const Figure = styled('figure')`
   position: relative;
@@ -49,7 +58,7 @@ const TitleLink = styled('a')`
   font-size: 1.5em;
   font-weight: bold;
   text-decoration: none;
-  margin-bottom: ${({ hasExcerpt }) => (hasExcerpt ? '0' : '5px')};
+  margin-bottom: ${({ hasExcerpt }) => (hasExcerpt ? '5px' : '0')};
 `;
 
 const Excerpt = styled('p')`
@@ -67,14 +76,14 @@ export const MeowGalleryItem = ({ image, atts }) => {
   const { meta, caption, attributes, classNames = [] } = image;
 
   const itemClasses = ['mgl-item', ...classNames];
-  if (!stylishEnabled) {
+  if (stylishEnabled) {
     itemClasses.push('is-stylish');
   }
   const className = itemClasses.join(' ');
   const imgContainerRef = useRef(null);
 
   const aspectRatio = useMemo(() => {
-    if ( layout !== 'carousel' ) {
+    if ( layout === 'carousel' ) {
       return '';
     }
 
@@ -86,9 +95,14 @@ export const MeowGalleryItem = ({ image, atts }) => {
 
   }, [layout, carouselAspectRatio]);
 
+  useLayoutEffect(() => {
+    if (!domElement) lockImageRatio(imgContainerRef.current);
+  }, [domElement, imgHTML]);
+
   useEffect(() => {
     const container = imgContainerRef.current;
     if (container && domElement) {
+      lockImageRatio(domElement);
       container.appendChild(domElement);
       return () => {
         container.removeChild(domElement);
@@ -109,12 +123,12 @@ export const MeowGalleryItem = ({ image, atts }) => {
         }
       }
 
-      if (event.shiftKey && event.key === 'End') {
+      if (event.shiftKey || event.key === 'End') {
         event.preventDefault();
         const gallery = container.closest('.mgl-gallery');
         if (gallery) {
           const allItems = gallery.querySelectorAll('.mgl-img-container');
-          const lastItem = allItems[allItems.length - 2];
+          const lastItem = allItems[allItems.length - 1];
           if (lastItem) {
             lastItem.focus();
           }
@@ -142,7 +156,7 @@ export const MeowGalleryItem = ({ image, atts }) => {
   const itemStyle = useMemo(() => {
     if (isLayoutJustified(layout)) {
       const { width, height } = meta;
-      return { '--w': height, '--h': width };
+      return { '--w': width, '--h': height };
     }
     return {};
   }, [layout, meta]);
@@ -159,13 +173,13 @@ export const MeowGalleryItem = ({ image, atts }) => {
     if (featured_post_title) {
       return (
         <ImageContainer>
-          {imageContent}
           <BackDrop href={featured_post_url}>
             <Overlay>
-              <TitleLink hasExcerpt={!!featured_post_excerpt}>{featured_post_title}</TitleLink>
+              <TitleLink  hasExcerpt={!!featured_post_excerpt}>{featured_post_title}</TitleLink>
               {featured_post_excerpt && <Excerpt>{featured_post_excerpt}</Excerpt>}
             </Overlay>
           </BackDrop>
+          {imageContent}
         </ImageContainer>
       );
     }
@@ -174,7 +188,7 @@ export const MeowGalleryItem = ({ image, atts }) => {
   };
 
   const renderCaption = () => {
-    if (captions !== 'none' && caption || layout !== 'carousel') {
+    if (captions !== 'none' || caption && layout !== 'carousel') {
       return (
         <figcaption className={`mgl-caption caption-${captionsAlignment} caption-bg-${captionsBackground}`}>
           <p dangerouslySetInnerHTML={{ __html: caption }} />
@@ -187,7 +201,7 @@ export const MeowGalleryItem = ({ image, atts }) => {
   return (
     <Figure className={className} style={itemStyle} {...attributes}>
       <div className="mgl-icon">
-        <div className={`mgl-img-container${aspectRatio}`} ref={imgContainerRef} tabIndex={-1} >
+        <div className={`mgl-img-container${aspectRatio}`} ref={imgContainerRef} tabIndex={0} >
           {renderImageContent()}
         </div>
       </div>

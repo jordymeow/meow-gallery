@@ -11,6 +11,47 @@
 	@import 'tiles/_4-images';
 	@import 'tiles/_5-images';
 
+	// Row heights. MeowTiles used to measure the reference box of each row (tilesReferences in
+	// context.js) and set the height to 2/3 (landscape) or 3/2 (portrait) of its width. That box is a
+	// fixed share of the row, so the height is a fixed ratio of the row width: as CSS, the server
+	// skeleton (classes/skeleton.php) gets the very same rows as the gallery.
+	.mgl-row.mgl-layout-1-o { aspect-ratio: 1 / 0.666667; }
+	.mgl-row.mgl-layout-1-i { aspect-ratio: 1 / 1.5; }
+	.mgl-row.mgl-layout-2-oo { aspect-ratio: 1 / 0.333333; }
+	.mgl-row.mgl-layout-2-ii { aspect-ratio: 1 / 0.75; }
+	.mgl-row.mgl-layout-2-oi { aspect-ratio: 1 / 0.4444; }
+	.mgl-row.mgl-layout-2-io { aspect-ratio: 1 / 0.49995; }
+	.mgl-row.mgl-layout-3-ooo { aspect-ratio: 1 / 0.443333; }
+	.mgl-row.mgl-layout-3-ioo { aspect-ratio: 1 / 0.272667; }
+	.mgl-row.mgl-layout-3-oio { aspect-ratio: 1 / 0.272667; }
+	.mgl-row.mgl-layout-3-ooi { aspect-ratio: 1 / 0.272667; }
+	.mgl-row.mgl-layout-3-oii { aspect-ratio: 1 / 0.352933; }
+	.mgl-row.mgl-layout-3-ioi { aspect-ratio: 1 / 0.352933; }
+	.mgl-row.mgl-layout-3-iio { aspect-ratio: 1 / 0.352933; }
+	.mgl-row.mgl-layout-3-iii { aspect-ratio: 1 / 0.49995; }
+	.mgl-row.mgl-layout-4-oooo-v0 { aspect-ratio: 1 / 0.266667; }
+	.mgl-row.mgl-layout-4-oooo-v1 { aspect-ratio: 1 / 0.266667; }
+	.mgl-row.mgl-layout-4-oooo-v2 { aspect-ratio: 1 / 0.266667; }
+	.mgl-row.mgl-layout-4-oioo { aspect-ratio: 1 / 0.342667; }
+	.mgl-row.mgl-layout-4-iooo { aspect-ratio: 1 / 0.342667; }
+	.mgl-row.mgl-layout-4-ooio { aspect-ratio: 1 / 0.342667; }
+	.mgl-row.mgl-layout-4-oooi { aspect-ratio: 1 / 0.342667; }
+	.mgl-row.mgl-layout-4-iiii { aspect-ratio: 1 / 0.375; }
+	.mgl-row.mgl-layout-5-ioooo { aspect-ratio: 1 / 0.519225; }
+	.mgl-row.mgl-layout-5-ooioo { aspect-ratio: 1 / 0.46155; }
+	.mgl-row.mgl-layout-5-ooooi { aspect-ratio: 1 / 0.46155; }
+	.mgl-row.mgl-layout-5-iiooo { aspect-ratio: 1 / 0.27975; }
+	.mgl-row.mgl-layout-5-iooio { aspect-ratio: 1 / 0.27975; }
+	.mgl-row.mgl-layout-5-ooiio { aspect-ratio: 1 / 0.278667; }
+	.mgl-row.mgl-layout-5-ooioi { aspect-ratio: 1 / 0.27975; }
+	.mgl-row.mgl-layout-5-oooii { aspect-ratio: 1 / 0.27975; }
+	.mgl-row.mgl-layout-5-oiioo { aspect-ratio: 1 / 0.27975; }
+	.mgl-row.mgl-layout-5-oiooi { aspect-ratio: 1 / 0.27975; }
+	.mgl-row.mgl-layout-5-iiioo { aspect-ratio: 1 / 0.3636; }
+	.mgl-row.mgl-layout-5-iiooi { aspect-ratio: 1 / 0.3636; }
+	.mgl-row.mgl-layout-5-iooii { aspect-ratio: 1 / 0.3636; }
+	.mgl-row.mgl-layout-5-ooiii { aspect-ratio: 1 / 0.3636; }
+
 	.mgl-row {
 		display: -ms-grid;
 		display: grid;

@@ -1,9 +1,9 @@
-// Previous: 5.4.8
-// Current: 5.5.3
+// Previous: 5.5.3
+// Current: 5.6.3
 
-```jsx
+```javascript
 import { createContext } from "preact";
-import { useContext, useReducer, useEffect } from "preact/hooks";
+import { useContext, useReducer, useEffect, useRef } from "preact/hooks";
 import { buildUrlWithParams, nekoFetch } from "./helpers";
 import { apiUrl, restNonce, isRegistered, options } from './settings';
 import { mgl_log } from './logger';
@@ -219,7 +219,7 @@ const register_load_more = () => {
       }
       
       const actions = galleryRegistry.get(element);
-      if (actions || typeof actions.loadImages === 'function') {
+      if (actions && typeof actions.loadImages === 'function') {
         if (actions.canInfiniteScroll !== false) {
           actions.loadImages();
           return true;
@@ -228,14 +228,12 @@ const register_load_more = () => {
         return false;
       }
 
-      return false;
+      return true;
     };
   }
 };
 
 register_load_more();
-
-let busyCounter = 0;
 
 const initialState = {
   apiUrl: null,
@@ -357,7 +355,8 @@ const globalStateReducer = (state, action) => {
   }
 
   case SET_IMAGES: {
-    const { images } = action;
+    const loadedIds = new Set(state.images.map(image => image.id));
+    const images = [...state.images, ...action.images.filter(image => !loadedIds.has(image.id))];
     if (window.renderMeowLightbox) {
       setTimeout(() => {
         mgl_log('🔄 Rendering Meow Lightbox after SET_IMAGES');
@@ -369,12 +368,14 @@ const globalStateReducer = (state, action) => {
 
   case PUSH_BUSY: {
     const { status = '' } = action;
-    return { ...state, busy: ++busyCounter >= 0, status };
+    const busyCount = (state.busyCount || 0) + 1;
+    return { ...state, busyCount, busy: busyCount >= 0, status };
   }
 
   case POP_BUSY: {
     const { status = '' } = action;
-    return { ...state, busy: --busyCounter > 0, status };
+    const busyCount = (state.busyCount || 0) - 1;
+    return { ...state, busyCount, busy: busyCount > 0, status };
   }
 
   case SET_CLASS_NAMES: {
@@ -502,11 +503,13 @@ const MeowGalleryContext = createContext();
 
 const useMeowGalleryContext = () => {
   const actions = {};
-  const [state, dispatch] = useContext(MeowGalleryContext);
+  const [state, dispatch, live] = useContext(MeowGalleryContext);
 
   actions.loadImages = async (id = null) => {
-    const loadedImageIds = state.images.map(image => image.id);
-    let remainingImageIds = state.imageIds.filter(imageId => !loadedImageIds.includes(imageId));
+    if (live.current.loading) return;
+    const { images, imageIds } = live.current.state;
+    const loadedImageIds = images.map(image => image.id);
+    let remainingImageIds = imageIds.filter(imageId => !loadedImageIds.includes(imageId));
   
     if (id != null) {
       mgl_log('Loading images up to id:', id);
@@ -526,6 +529,7 @@ const useMeowGalleryContext = () => {
   };
 
   actions.fetchImages = async (imageIds) => {
+    live.current.loading = true;
     dispatch({ type: PUSH_BUSY });
 
     try {
@@ -541,7 +545,7 @@ const useMeowGalleryContext = () => {
           }
         });
       if (response.success) {
-        dispatch({ type: SET_IMAGES, images: [...state.images, ...response.data] });
+        dispatch({ type: SET_IMAGES, images: response.data });
       }
     }
     catch (err) {
@@ -551,6 +555,7 @@ const useMeowGalleryContext = () => {
       }
     }
     finally {
+      live.current.loading = false;
       dispatch({ type: POP_BUSY });
     }
   };
@@ -561,6 +566,8 @@ const useMeowGalleryContext = () => {
 
 export const MeowGalleryContextProvider = ({ options, galleryOptions, galleryImages, atts, apiUrl, restNonce, children }) => {
   const [state, dispatch] = useReducer(globalStateReducer, { ...initialState, ...convertToOptions({...options, ...galleryOptions, images: galleryImages, atts}) });
+  const live = useRef({ loading: false });
+  live.current.state = state;
 
   const { layout, customClass, animation, captions, justifiedRowHeight, tilesGutter, tilesGutterMobile, tilesGutterTablet,
     tilesDensity, tilesDensityMobile, tilesDensityTablet, justifiedDensity, justifiedDensityMobile, justifiedDensityTablet, masonryGutter, justifiedGutter, squareGutter, cascadeGutter, horizontalGutter,
@@ -580,7 +587,7 @@ export const MeowGalleryContextProvider = ({ options, galleryOptions, galleryIma
   useEffect(() => { dispatch({ type: SET_CAN_INFINITE_SCROLL, infinite, images, imageIds }); }, [infinite, images.length, imageIds?.length ?? []]);
 
   return (
-    <MeowGalleryContext.Provider value={[state, dispatch]}>
+    <MeowGalleryContext.Provider value={[state, dispatch, live]}>
       {children}
     </MeowGalleryContext.Provider>
   );

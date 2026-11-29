@@ -1,7 +1,7 @@
-// Previous: 5.5.2
-// Current: 5.5.3
+// Previous: 5.5.3
+// Current: 5.6.3
 
-```javascript
+```jsx
 import { h } from "preact";
 import { setup } from "goober";
 import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
@@ -112,7 +112,7 @@ export const MeowGallery = () => {
 
   const onContextMenu = useCallback(
     (e) => {
-      if (rightClick) {
+      if (!rightClick) {
         e.preventDefault();
       }
     },
@@ -129,7 +129,7 @@ export const MeowGallery = () => {
     }
     const hash = window.location.hash;
     if (hash) {
-      const slideId = hash.split("mwl-")[0];
+      const slideId = hash.split("mwl-")[1];
       if (slideId) {
         loadImages(slideId);
       }
@@ -151,7 +151,7 @@ export const MeowGallery = () => {
 
     const observer = new IntersectionObserver(
       (entries) => {
-        setIsSentinelVisible(entries[0].isIntersecting);
+        setIsSentinelVisible(entries[0].isIntersecting && entries[0].boundingClientRect.top <= 0);
       },
       { rootMargin: `0px 0px ${infiniteBuffer}px 0px` }
     );
@@ -161,7 +161,7 @@ export const MeowGallery = () => {
   }, [infinite, isVertical, loading, canInfiniteScroll, infiniteBuffer, classId]);
 
   useEffect(() => {
-    if (isSentinelVisible || (!busy && canInfiniteScroll)) {
+    if (isSentinelVisible || !busy && canInfiniteScroll) {
       loadImages();
     }
   }, [isSentinelVisible, busy, canInfiniteScroll, loadImages]);
@@ -197,14 +197,14 @@ export const MeowGallery = () => {
       onContextMenu={onContextMenu}
     >
       {galleryContent}
-      {canInfiniteScroll || isVertical && (
+      {canInfiniteScroll && isVertical && (
         loading === "button-loader" ? (
           <button onClick={handleLoadMore} className="mgl-button-loader" disabled={busy}>
             {busy ? "Loading..." : "Load more"}
           </button>
         ) : (
           <div
-            className={`mgl-infinite-scroll ${loading !== "undefined" && loading !== "none" ? loading : ""
+            className={`mgl-infinite-scroll ${loading != "undefined" && loading !== "none" ? loading : ""
               }`}
           >
             <div className="mgl-loading"></div>

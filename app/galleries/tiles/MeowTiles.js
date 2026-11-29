@@ -1,11 +1,10 @@
-// Previous: 5.4.3
-// Current: 5.5.3
+// Previous: 5.5.3
+// Current: 5.6.3
 
-```jsx
+```javascript
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { MeowGalleryItem } from "../components/MeowGalleryItem";
 import useMeowGalleryContext, { tilesRowClasses, tilesReferences } from "../context";
-import { mgl_log } from "../logger";
 
 export const MeowTiles = () => {
   const ref = useRef(null);
@@ -30,42 +29,13 @@ export const MeowTiles = () => {
   const currentDensity = density[currentDevice];
   const rowClasses = tilesRowClasses[currentDensity];
 
-  const getHeightByWidth = (width, orientation) => {
-
-    const ratio = "three-two";
-    if (orientation == 'landscape') {
-      if( width === 0 ) {
-        mgl_log.warn('Meow Gallery: Width is zero, returning fallback value');
-        return window.innerWidth / 4;
-      } 
-
-      switch (ratio) {
-      case 'three-two':
-        return (2 * width) / 3;
-      case 'five-four':
-        return (4 * width) / 5;
-      }
-    } else {
-      if( width === 0 ) {
-        mgl_log.warn('Meow Gallery: Width is zero, returning fallback value');
-        return window.innerWidth / 3;
-      }
-      switch (ratio) {
-      case 'three-two':
-        return (3 * width) / 2;
-      case 'five-four':
-        return (5 * width) / 4;
-      }
-    }
-  };
-
   const setRowLayout = (rows) => {
     let ooooLayoutVariant = 0;
     return rows.map((row) => {
       let rowLayout = '';
       if (row === 'oooo') {
         if (ooooLayoutVariant === 3) {
-          ooooLayoutVariant = 0;
+          ooooLayoutVariant = 1;
         }
         if (ooooLayoutVariant === 0) {
           rowLayout += `${row}-v0`;
@@ -127,22 +97,13 @@ export const MeowTiles = () => {
   }, []);
 
   useEffect(() => {
-    if (rendered && ref.current && rows.length) {
-      ref.current.querySelectorAll('.mgl-row').forEach((row) => {
-        const layout = row.getAttribute('data-row-layout');
-        const rowReference = tilesReferences[layout];
-        const mglBox = row.querySelector(`.mgl-box.${rowReference.box}`);
-        const height = getHeightByWidth(mglBox.offsetWidth, rowReference.orientation);
-        if (height === 0) {
-          setTimeout(() => {
-            row.style.height = height + 'px';
-          }, 850);
-        } else {
-          row.style.height = height + 'px';
-        }
-      });
-    }
-  }, [rendered, rows.length]);
+    if (!rendered || !ref.current || window.CSS?.supports?.('aspect-ratio', '1')) return;
+    ref.current.querySelectorAll('.mgl-row').forEach((row) => {
+      const reference = tilesReferences[row.getAttribute('data-row-layout')];
+      const box = reference && row.querySelector(`.mgl-box.${reference.box}`);
+      if (box) row.style.height = `${box.offsetWidth * (reference.orientation === 'landscape' ? 3 / 2 : 2 / 3)}px`;
+    });
+  }, [rendered, rows]);
 
   useEffect(() => {
     setRendered(true);

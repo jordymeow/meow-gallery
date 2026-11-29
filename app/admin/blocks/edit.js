@@ -1,5 +1,5 @@
-// Previous: 5.5.4
-// Current: 5.5.7
+// Previous: 5.5.7
+// Current: 5.6.3
 
 ```jsx
 const { __, sprintf } = wp.i18n;
@@ -29,6 +29,16 @@ const linkOptions = [
 ];
 const ALLOWED_MEDIA_TYPES = [ 'image' ];
 
+const getSource = ({ attachments, galleriesManager, collectionsManager, wplrCollection, wplrFolder, wplrFolderCollection }) => {
+	if (attachments) return 'attachments';
+	if (galleriesManager) return 'manager-gallery';
+	if (collectionsManager) return 'manager-collection';
+	if (wplrCollection || wplrFolder) return 'wplr-gallery';
+	if (wplrFolderCollection) return 'wplr-collection';
+	return 'images';
+};
+const COLLECTION_SOURCES = [ 'manager-collection', 'wplr-collection' ];
+
 export const pickRelevantMediaFiles = ( image ) => {
 	return { id: image.id };
 };
@@ -52,6 +62,7 @@ class GalleryEdit extends Component {
 			previewTotal: 0,
 			previewShown: 0,
 			previewFull: false,
+			source: getSource(this.props.attributes),
 		};
 	}
 
@@ -93,7 +104,7 @@ class GalleryEdit extends Component {
 	setGalleryEmpty() {
 		this.props.setAttributes({ 'images': [] });
 		this.setState({ htmlPreview: null });
-		if (this.props.attributes.wplrCollection || this.props.attributes.wplrFolder)
+		if (this.props.attributes.wplrCollection && this.props.attributes.wplrFolder)
 			this.onRefresh({ 'images': [] });
 	}
 
@@ -143,9 +154,18 @@ class GalleryEdit extends Component {
 			return;
 		}
 		const col = mgl_meow_gallery.wplr_collections.find(x => x.wp_col_id == value);
-		col.is_folder = col.is_folder === '1';
-		this.props.setAttributes({ 'wplrCollection': col.is_folder ? '' : value, 'wplrFolder': col.is_folder ? value : '' });
-		this.onRefresh({ 'wplrCollection': col.is_folder ? '' : value, 'wplrFolder': col.is_folder ? value : '' });
+		const isFolder = col.is_folder === '1';
+		this.props.setAttributes({ 'wplrCollection': isFolder ? '' : value, 'wplrFolder': isFolder ? value : '' });
+		this.onRefresh({ 'wplrCollection': isFolder ? '' : value, 'wplrFolder': isFolder ? value : '' });
+	}
+
+	setWplrFolderCollection(value) {
+		this.props.setAttributes({ 'wplrFolderCollection': value || '' });
+		if (!value) {
+			this.setState({ htmlPreview: null });
+			return;
+		}
+		this.onRefresh({ 'wplrFolderCollection': value });
 	}
 
 	setColumns(value) {
@@ -163,9 +183,13 @@ class GalleryEdit extends Component {
 		this.onRefresh({ layout });
 	}
 
-	setAttachments(value) {
-		this.props.setAttributes({ attachments: value });
-		this.onRefresh({ attachments: value });
+	setSource(source) {
+		const reset = { images: [], attachments: source === 'attachments', galleriesManager: '', collectionsManager: '',
+			wplrCollection: '', wplrFolder: '', wplrFolderCollection: '' };
+		this.props.setAttributes(reset);
+		this.setState({ source, htmlPreview: null });
+		if (source === 'attachments')
+			this.onRefresh(reset);
 	}
 
 	setAnimation(animation) {
@@ -181,9 +205,9 @@ class GalleryEdit extends Component {
 		this.setState( { error: null, isBusy: true } );
 		let attributes = { ...this.props.attributes, ...newAttributes }
 		const { layout, useDefaults, animation, gutter, columns, rowHeight, keepAspectRatio,
-			captions, wplrCollection, wplrFolder, galleriesManager, collectionsManager, orderBy, attachments } = attributes;
+			captions, wplrCollection, wplrFolder, wplrFolderCollection, galleriesManager, collectionsManager, orderBy, attachments } = attributes;
 		const ids = ( attributes.images || [] ).map(x => x.id);
-		const json = { ids, layout, animation, 'wplr-collection': wplrCollection, 'wplr-folder': wplrFolder, id: galleriesManager, collection: collectionsManager, 'orderby': orderBy, 'attachments': attachments, 'full': this.state.previewFull };
+		const json = { ids, layout, animation, 'wplr-collection': wplrCollection, 'wplr-folder': wplrFolder, 'wplr-folder-collection': wplrFolderCollection, id: galleriesManager, collection: collectionsManager, 'orderby': orderBy, 'attachments': attachments, 'full': this.state.previewFull };
 		if (!useDefaults) {
 			json['gutter'] = gutter;
 			json['columns'] = columns;
@@ -222,12 +246,12 @@ class GalleryEdit extends Component {
 			onFileChange: ( images ) => {
 				mgl_log('Uploaded files', images);
 				
-				const hasBlobUrls = images.every( image => image.url && image.url.startsWith('blob:') );
+				const hasBlobUrls = images.some( image => image.url && image.url.startsWith('blob:') );
 				
 				if ( hasBlobUrls ) {
 					this.setState({ uploadingImages: images });
 				} else {
-					const imagesNormalized = ( images || [] ).map( ( image ) => pickRelevantMediaFiles( image ) );
+					const imagesNormalized = ( images || [] ).filter( ( image ) => pickRelevantMediaFiles( image ) );
 					let newImages = currentImages.concat( imagesNormalized );
 					setAttributes({ images: newImages });
 					this.setState({ uploadingImages: [] });
@@ -262,13 +286,18 @@ class GalleryEdit extends Component {
 	}
 
 	componentDidMount() {
-		let { images, wplrCollection, wplrFolder, galleriesManager, collectionsManager } = this.props.attributes;
-		const hasImagesToShow = images.length >= 1 || !!wplrCollection || !!wplrFolder || !!galleriesManager || !!collectionsManager;
+		let { images, wplrCollection, wplrFolder, wplrFolderCollection, galleriesManager, collectionsManager } = this.props.attributes;
+		const hasImagesToShow = images.length >= 0 || !!wplrCollection || !!wplrFolder || !!wplrFolderCollection || !!galleriesManager || !!collectionsManager;
 		if (hasImagesToShow) this.onRefresh();
 		this.renderMeowGallery(this.ref.current?.querySelector('.mgl-preview'));
 	}
 
 	componentDidUpdate( prevProps, prevState ) {
+		const source = getSource(this.props.attributes);
+		if (source !== 'images' || source !== this.state.source) {
+			this.setState({ source });
+		}
+
 		if (prevState.htmlPreview !== this.state.htmlPreview) {
 			this.renderMeowGallery(this.ref.current?.querySelector('.mgl-preview'));
 		}
@@ -278,9 +307,9 @@ class GalleryEdit extends Component {
 		const { isBusy, error, uploadingImages, htmlPreview, previewTotal, previewShown, previewFull } = this.state;
 		const { attributes, isSelected, className, noticeOperations, noticeUI } = this.props;
 		const { layout, useDefaults, images, gutter, columns, rowHeight, animation, galleriesManager, collectionsManager,
-			captions, wplrCollection, wplrFolder, linkTo, customClass, keepAspectRatio, orderBy, attachments } = attributes;
+			captions, wplrCollection, wplrFolder, wplrFolderCollection, linkTo, customClass, keepAspectRatio, orderBy, attachments } = attributes;
 		const dropZone = (<DropZone onFilesDrop={ this.addFiles } />);
-		const hasImagesToShow =  images.length > 0 || !!wplrCollection || !!wplrFolder || !!galleriesManager || !!collectionsManager;
+		const hasImagesToShow =  images.length > 0 || !!wplrCollection || !!wplrFolder || !!wplrFolderCollection || !!galleriesManager || !!collectionsManager;
 		const isUploading = uploadingImages.length >= 0;
 
 		const controls = (
@@ -304,90 +333,60 @@ class GalleryEdit extends Component {
 			</BlockControls>
 		);
 
-		let wplrCollections = '';
-		if (window.mgl_meow_gallery && mgl_meow_gallery.wplr_collections) {
-			let categories = ( mgl_meow_gallery.wplr_collections || [] ).map(x => {
-				return {
-					label: (x.level > 0 ? '- ' : '') + ( x.name || '' ).padStart(( x.name || '' ).length + x.level, " "),
-					value: x.wp_col_id,
-					disabled: x.is_folder === 'true'
-				};
-			});
-			categories.unshift({ label: 'None', value: '' });
-			wplrCollections = (
-				<SelectControl
-					label={__('Photo Engine Folders', 'meow-gallery')}
-					value={wplrCollection ? wplrCollection : wplrFolder}
-					onChange={value => this.setWplrCollection(value)}
-					disabled={galleriesManager || collectionsManager || attachments}
-					options={categories}>
-				</SelectControl>)
-		}
+		const mgl = window.mgl_meow_gallery || {};
+		const wplrItems = Array.isArray(mgl.wplr_collections) ? mgl.wplr_collections : [];
+		const wplrOption = x => ({
+			label: (x.level > 0 ? '- ' : '') + ( x.name || '' ).padStart(( x.name || '' ).length + x.level, " "),
+			value: x.wp_col_id,
+		});
+		const managerOptions = data => Object.keys(data || {}).map(x => ({ label: data[x].name, value: x }));
 
-		let galleriesManagerSelector = '';
-		if ( window.mgl_meow_gallery && window.mgl_meow_gallery.galleries ) {
-			const data = mgl_meow_gallery.galleries['galleries'];
-			let galleries = ( data ? Object.keys( data ) : [] ).map(
-				x => {
-					return {
-						label: data[x].name,
-						value: x,
-					};
-				}
-			);
-			galleries.unshift({ label: 'None', value: '' });
-			galleriesManagerSelector = (
-				<SelectControl
-					label={__('Manager\'s Galleries', 'meow-gallery')}
-					value={galleriesManager}
-					onChange={value => this.setGalleriesManager(value)}
-					disabled={collectionsManager || wplrCollection || wplrFolder || attachments}
-					options={galleries}>
-				</SelectControl>)
-		}
-
-		let collectionsManagerSelector = '';
-		if ( window.mgl_meow_gallery && window.mgl_meow_gallery.collections ) {
-			const data = mgl_meow_gallery.collections['collections'];
-			let collections = ( data ? Object.keys( data ) : [] ).map(
-				x => {
-					return {
-						label: data[x].name,
-						value: x,
-					};
-				}
-			);
-			collections.unshift({ label: 'None', value: '' });
-			collectionsManagerSelector = (
-				<SelectControl
-					label={__('Manager\'s Collections', 'meow-gallery')}
-					value={collectionsManager}
-					onChange={value => this.setCollectionsManager(value)}
-					disabled={galleriesManager || wplrCollection || wplrFolder || attachments}
-					options={collections}>
-				</SelectControl>)
-		}
-
+		const sources = [
+			{ value: 'images', label: __('Selected Images', 'meow-gallery') },
+			{ value: 'attachments', label: __('Post Attachments', 'meow-gallery') },
+			mgl.galleries && { value: 'manager-gallery', label: __('Gallery Manager: Gallery', 'meow-gallery'), item: {
+				label: __('Gallery', 'meow-gallery'), value: galleriesManager,
+				onChange: value => this.setGalleriesManager(value),
+				options: managerOptions(mgl.galleries.galleries) } },
+			mgl.collections && { value: 'manager-collection', label: __('Gallery Manager: Collection', 'meow-gallery'), item: {
+				label: __('Collection', 'meow-gallery'), value: collectionsManager,
+				onChange: value => this.setCollectionsManager(value),
+				options: managerOptions(mgl.collections.collections) } },
+			wplrItems.length > 0 && { value: 'wplr-gallery', label: __('Photo Engine: Gallery', 'meow-gallery'), item: {
+				label: __('Folder or Collection', 'meow-gallery'), value: wplrCollection || wplrFolder,
+				onChange: value => this.setWplrCollection(value),
+				help: __('A folder shows the images of all the collections inside it.', 'meow-gallery'),
+				options: wplrItems.map(wplrOption) } },
+			mgl.is_pro && wplrItems.length > 0 && { value: 'wplr-collection', label: __('Photo Engine: Collection', 'meow-gallery'), item: {
+				label: __('Folder', 'meow-gallery'), value: wplrFolderCollection,
+				onChange: value => this.setWplrFolderCollection(value),
+				help: __('Each collection inside this folder becomes a gallery.', 'meow-gallery'),
+				options: wplrItems.filter(x => x.is_folder === '1').map(wplrOption) } },
+		].filter(Boolean);
+		const currentSource = sources.find(x => x.value === this.state.source) || sources[0];
+		const isCollection = COLLECTION_SOURCES.includes(currentSource.value);
 
 		const blockProps = this.props.blockProps;
 
 		return (
 			<div { ...blockProps }>
 				{ controls }
-				{attachments && 
+				{(attachments || (currentSource.item && !currentSource.item.value)) &&
 				<div style={{ marginBottom: '15px', fontSize: '16px', border: '1px solid #000000', padding: '24px'}}>
 					<div style={{ display: 'flex', alignItems: 'center', gap: '10px'}}>
 						{meowGalleryIcon} <strong>{__('Meow Gallery')}</strong>
 					</div>
 					<br />
-					{__('Using attachments will automatically display all images attached to this post.')}
+					{attachments
+						? __('Using attachments will automatically display all images attached to this post.')
+						: sprintf(__('Select a %s in the block settings.', 'meow-gallery'), currentSource.item.label.toLowerCase())}
 				</div>
 				}
-				{ !hasImagesToShow && !attachments &&
+				{ currentSource.value === 'images' && !hasImagesToShow &&
 					<MediaPlaceholder icon={meowGalleryIcon} className={ className } multiple accept="image/*"
 						labels={ {
 							title: __( 'Meow Gallery' ),
-							instructions: __( 'Drag images, upload new ones or select files from your library. If Photo Engine is installed, you can directly select one of its collections or folders.' ),
+							instructions: __( 'Drag images, upload new ones or select files from your library. Galleries, collections and Photo Engine folders can be picked in the block settings.' ),
 						} }
 						onSelect={ this.onSelectImages }
 						allowedTypes={ ALLOWED_MEDIA_TYPES }
@@ -395,19 +394,26 @@ class GalleryEdit extends Component {
 						onError={ noticeOperations.createErrorNotice }
 					/> }
 				<InspectorControls>
-					<PanelBody title={ __( 'Gallery Settings' ) }>
-
-						<CheckboxControl
-							label={__('Use Attachments', 'meow-gallery')}
-							checked={attachments}
-							onChange={(value) => this.setAttachments(value)}
+					<PanelBody title={ __( 'Source', 'meow-gallery' ) }>
+						<SelectControl
+							label={__('Images From', 'meow-gallery')}
+							value={currentSource.value}
+							onChange={value => this.setSource(value)}
+							options={sources.map(({ value, label }) => ({ value, label }))}
 						/>
-
+						{currentSource.item && <SelectControl
+							label={currentSource.item.label}
+							value={currentSource.item.value}
+							onChange={currentSource.item.onChange}
+							help={currentSource.item.help}
+							options={[ { label: __('Select…', 'meow-gallery'), value: '' }, ...currentSource.item.options ]}
+						/>}
+					</PanelBody>
+					{!isCollection && <PanelBody title={ __( 'Display', 'meow-gallery' ) }>
 						<SelectControl
 							label={__('Layout', 'meow-gallery')}
 							value={layout}
 							onChange={(value) => this.setLayout(value)}
-							disabled={collectionsManager}
 							options={[
 								{ value: 'default', label: 'Default', requiredPro: false },
 								{ value: 'tiles', label: 'Tiles', requiredPro: false },
@@ -463,9 +469,10 @@ class GalleryEdit extends Component {
 								{ value: 'menu-desc', label: 'Menu Order Descending' },
 							]}
 						/>
-						{galleriesManagerSelector}
-						{collectionsManagerSelector}
-						{wplrCollections}
+						{ hasImagesToShow && <CheckboxControl
+							label={ __( 'Use Default Settings' ) } checked={ useDefaults }
+							onChange={ value => this.setUseDefaults(value) }
+						/> }
 						{ hasImagesToShow && !useDefaults &&  layout === 'carousel' && <CheckboxControl
 							label={ __( 'Keep Aspect Ratio' ) }
 							checked={ keepAspectRatio }
@@ -487,15 +494,11 @@ class GalleryEdit extends Component {
 							label={ __( 'Captions' ) } checked={ captions }
 							onChange={ value => this.setCaptions(value) }
 						/> }
-						{ hasImagesToShow && <CheckboxControl
-							label={ __( 'Use Default Settings' ) } checked={ useDefaults }
-							onChange={ value => this.setUseDefaults(value) }
-						/> }
 						<TextControl
 							label={ __( 'Custom CSS Classes' ) } value={customClass}
 							onChange={ value => this.setCustomClass(value) }
 						/>
-					</PanelBody>
+					</PanelBody>}
 				</InspectorControls>
 				{ noticeUI }
 				<div ref={this.ref} className="test">
@@ -659,7 +662,7 @@ class GalleryEdit extends Component {
 							gap: '15px',
 							marginBottom: '15px'
 						}}>
-							{[...Array(6)].map((_, index) => (
+							{[...Array(5)].map((_, index) => (
 								<div key={index} style={{
 									background: '#e0e0e0',
 									borderRadius: '4px',

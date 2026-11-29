@@ -1,5 +1,5 @@
-// Previous: 5.5.7
-// Current: 5.5.9
+// Previous: 5.5.9
+// Current: 5.6.3
 
 ```jsx
 // React & Vendor Libs
@@ -190,7 +190,7 @@ const Settings = () => {
     try {
       const response = await nekoFetch(`${apiUrl}/update_option`, { method: 'POST', json: { options: newSettingsData }, nonce: restNonce });
       if (response.success) {
-        setOptions(newSettingsData);
+        setOptions(response.options);
       }
     }
     catch (err) {
@@ -246,7 +246,7 @@ const Settings = () => {
       const today = new Date();
       const options = await retrieveOptions();
       const data = { options };
-      const filename = `meow-gallery-${today.getFullYear()}-${today.getMonth()}-${today.getDate()}.json`;
+      const filename = `meow-gallery-${today.getFullYear()}-${today.getMonth() + 1}-${today.getDate()}.json`;
 
       const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
@@ -321,7 +321,7 @@ const Settings = () => {
           onEnter={updateOption} onBlur={updateOption} description="Height of the map, in pixels." />
       </NekoSettings>
       <NekoSettings title="Map Zoom">
-        <NekoInput name="map_zoom" type="number" value={mglMapZoom} min="1" max="20"
+        <NekoInput name="map_zoom" type="number" value={mglMapZoom} min="1" max="21"
           onEnter={updateOption} onBlur={updateOption} description="The map fits all the photos and never zooms in closer than this (OpenStreetMap, MapBox and MapTiler). Google Maps always fits the photos." />
       </NekoSettings>
       {mglMapEngine == 'googlemaps' &&
@@ -689,7 +689,7 @@ const Settings = () => {
     </NekoSettings>;
 
   const jsxSkeletonLoading =
-    <NekoSettings title="Skeleton Loading (BETA)">
+    <NekoSettings title="Skeleton Loading">
       <NekoCheckboxGroup max="1">
         <NekoCheckbox name="skeleton_loading" disabled={busy} label="Enable" value="1"
           requirePro={!isRegistered} checked={mglSkeletonLoading} onChange={updateOption}
@@ -820,4 +820,5 @@ const Settings = () => {
       <NekoHeader version={versionInfo} title='Meow Gallery' section={sectionName} subtitle='By Jordy Meow' isPro={isPro} proUrl="https://meowapps.com/meow-gallery/?utm_source=meow-gallery&utm_medium=plugin-header&utm_campaign=pro-tile">
         <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center' }}>
           <NekoButton variant="header" icon="book"
-            onClick={() => window.open('https://meowapps.com/meow-gallery/tutorial/?utm_source=me
+            onClick={() => window.open('https://meowapps.com/meow-gallery/tutorial/?utm_source=meow-gallery&utm_medium=plugin-tutorial', "_blank")}>
+            
