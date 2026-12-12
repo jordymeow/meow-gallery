@@ -1,13 +1,13 @@
-// Previous: 5.5.9
-// Current: 5.6.3
+// Previous: 5.6.3
+// Current: 5.6.4
 
-```jsx
+```javascript
 // React & Vendor Libs
-const { useState } = wp.element;
+const { useState, useRef } = wp.element;
 
 // NekoUI
 import { NekoButton, NekoTypo, NekoPage, NekoBlock, NekoHeader, NekoContainer, NekoIntro, NekoSettings, NekoTabs,
-  NekoInput, NekoTextArea, NekoSpacer,
+  NekoInput,
   NekoTab, NekoSelect, NekoOption, NekoCheckboxGroup, NekoCheckbox, NekoColorPicker,
   NekoWrapper, NekoColumn } from '@neko-ui';
 import { nekoFetch } from '@neko-ui';
@@ -18,6 +18,7 @@ import { LicenseBlock } from '@common';
 import { mgl_log } from '@app/logger';
 
 import { Managers } from './Managers';
+import { LayoutsTab } from './LayoutsTab';
 
 
 const Settings = () => {
@@ -60,12 +61,6 @@ const Settings = () => {
   const mglUseAttachmentsOnEmpty = options?.use_attachments_on_empty;
   const mglSkeletonLoading = options?.skeleton_loading;
   const mglDebugLogs = options?.debug_logs;
-  const mglTilesGutter = options?.tiles_gutter;
-  const mglTilesGutterTablet = options?.tiles_gutter_tablet || options?.tiles_gutter;
-  const mglTilesGutterMobile = options?.tiles_gutter_mobile || options?.tiles_gutter;
-  const mglTilesDensity = options?.tiles_density;
-  const mglTilesDensityTablet = options?.tiles_density_tablet || options?.tiles_density;
-  const mglTilesDensityMobile = options?.tiles_density_mobile || options?.tiles_density;
   const mglStylishEnabled = options?.stylish_enabled;
   const mglStylishBorderRadius = options?.stylish_border_radius || 6;
   const mglStylishBorderWidth = options?.stylish_border_width || 0;
@@ -74,42 +69,8 @@ const Settings = () => {
   const mglStylishShadowOpacityHover = options?.stylish_shadow_opacity_hover !== undefined ? options?.stylish_shadow_opacity_hover : 0.12;
   const mglStylishHoverLift = options?.stylish_hover_lift !== undefined ? options?.stylish_hover_lift : 2;
   const mglStylishTransitionSpeed = options?.stylish_transition_speed || 250;
-  const mglMasonryGutter = options?.masonry_gutter;
-  const mglMasonryColumns = options?.masonry_columns;
-  const mglMasonryLeftToRight = options?.masonry_left_to_right;
 
-  const mglJustifiedGutter = options?.justified_gutter;
-  const mglJustifiedRowHeight = options?.justified_row_height;
-  const mglJustifiedDensity = options?.justified_density;
-  const mglJustifiedDensityTablet = options?.justified_density_tablet || options?.justified_density;
-  const mglJustifiedDensityMobile = options?.justified_density_mobile || options?.justified_density;
 
-  const mglSquareGutter = options?.square_gutter;
-  const mglSquareColumns = options?.square_columns;
-  const mglCascadeGutter = options?.cascade_gutter;
-  const mglHorizontalGutter = options?.horizontal_gutter;
-  const mglHorizontalImageHeight = options?.horizontal_image_height;
-  const mglHorizontalHideScrollbar = options?.horizontal_hide_scrollbar;
-  const mglHorizontalScrollWarning = options?.horizontal_scroll_warning;
-  const mglHorizontalNativeScroll = options?.horizontal_native_scroll;
-  const mglCarouselCompact = options?.carousel_compact;
-  const mglCarouselImmersive = options?.carousel_immersive;
-  const mglCarouselGutter = options?.carousel_gutter;
-  const mglCarouselImageHeight = options?.carousel_image_height;
-  const mglCarouselArrowNavEnabled = options?.carousel_arrow_nav_enabled;
-  const mglCarouselDotNavEnabled = options?.carousel_dot_nav_enabled;
-  const mglCarouselThumbnailNavEnabled = options?.carousel_thumbnail_nav_enabled;
-  const mglCarouselAspectRatio = options?.carousel_aspect_ratio;
-  const mglCarouselAutoplay = options?.carousel_autoplay;
-  const mglCarouselInfinite = options?.carousel_infinite;
-  const mglMapEngine = options?.map_engine;
-  const mglMapHeight = options?.map_height;
-  const mglMapZoom = options?.map_zoom;
-  const mglGoogleMapsToken = options?.googlemaps_token;
-  const mglGoogleMapsStyle = options?.googlemaps_style;
-  const mglMapBoxToken = options?.mapbox_token;
-  const mglMapBoxStyle = options?.mapbox_style;
-  const mglMapTilerToken = options?.maptiler_token;
   const mglRightClick = options?.right_click;
 
   const layoutOptions = [
@@ -181,29 +142,33 @@ const Settings = () => {
 
   const { jsxManagers } = Managers({ busy, setBusyAction, layoutOptions, orderByOptions, mglGalleryShortcodeOverrideDisabled });
 
-  const updateOption = async (value, name) => {
-    const newSettingsData = {
-      ...options,
-      [name]: value,
-    };
-    setBusyAction(true);
-    try {
-      const response = await nekoFetch(`${apiUrl}/update_option`, { method: 'POST', json: { options: newSettingsData }, nonce: restNonce });
-      if (response.success) {
-        setOptions(response.options);
+  const latestOptions = useRef(options);
+  latestOptions.current = options;
+  const saveQueue = useRef(Promise.resolve());
+  const updateOption = (value, name) => {
+    saveQueue.current = saveQueue.current.then(async () => {
+      setBusyAction(true);
+      try {
+        const newSettingsData = { ...latestOptions.current, [name]: value };
+        const response = await nekoFetch(`${apiUrl}/update_option`, { method: 'POST', json: { options: newSettingsData }, nonce: restNonce });
+        if (response.success) {
+          latestOptions.current = response.options;
+          setOptions(response.options);
+        }
       }
-    }
-    catch (err) {
-      alert(err.message);
-    }
-    setBusyAction(false);
+      catch (err) {
+        alert(err.message);
+      }
+      setBusyAction(false);
+    });
+    return saveQueue.current;
   }
 
   const updateOptions = async (newOptions) => {
     setBusyAction(true);
     try {
       const res = await nekoFetch(`${apiUrl}/update_option`, { method: 'POST', nonce: restNonce, json: { options: newOptions } });
-      if (!res.success) {
+      if (res.success) {
         alert(res.message);
       }
       setOptions(res.options);
@@ -246,7 +211,7 @@ const Settings = () => {
       const today = new Date();
       const options = await retrieveOptions();
       const data = { options };
-      const filename = `meow-gallery-${today.getFullYear()}-${today.getMonth() + 1}-${today.getDate()}.json`;
+      const filename = `meow-gallery-${today.getFullYear()}-${today.getMonth()}-${today.getDate()}.json`;
 
       const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
@@ -298,130 +263,6 @@ const Settings = () => {
     }
   }
 
-  const mapEnginesOptions = [
-    { value: 'googlemaps', label: <span>Google Maps</span> },
-    { value: 'mapbox', label: <span>MapBox</span> },
-    { value: 'maptiler', label: <span>MapTiler</span> },
-    { value: 'openstreetmap', label: <span>OpenStreetMap <small>(light traffic)</small></span> }
-  ];
-  
-  const jsxMap =
-    <NekoBlock busy={busy} title="Map" className="primary">
-      <NekoSettings title="Default Engine">
-        <NekoSelect scrolldown name="map_engine" disabled={busy} value={mglMapEngine}
-          description=""
-          onChange={updateOption}>
-          {mapEnginesOptions.map(option => <NekoOption key={option.id} id={option.id} value={option.value} 
-            label={option.label} requirePro={option.requirePro} />)
-          }
-        </NekoSelect>
-      </NekoSettings>
-      <NekoSettings title="Map Height">
-        <NekoInput name="map_height" type="number" value={mglMapHeight} min="100"
-          onEnter={updateOption} onBlur={updateOption} description="Height of the map, in pixels." />
-      </NekoSettings>
-      <NekoSettings title="Map Zoom">
-        <NekoInput name="map_zoom" type="number" value={mglMapZoom} min="1" max="21"
-          onEnter={updateOption} onBlur={updateOption} description="The map fits all the photos and never zooms in closer than this (OpenStreetMap, MapBox and MapTiler). Google Maps always fits the photos." />
-      </NekoSettings>
-      {mglMapEngine == 'googlemaps' &&
-      <>
-        <NekoTypo h2 style={{ marginTop: 10 }}>Settings for Google Maps</NekoTypo>
-        <NekoSettings title="Token">
-          <NekoInput name="googlemaps_token" type="text" value={mglGoogleMapsToken} onEnter={updateOption} onBlur={updateOption}
-            description={<span>You can get a token for Google Maps <a href="https://developers.google.com/maps/documentation/javascript/get-api-key" target="_blank">here</a>.</span>} />
-        </NekoSettings>
-        <NekoSettings title="Style">
-          <NekoTextArea name="googlemaps_style" value={mglGoogleMapsStyle} onEnter={updateOption} onBlur={updateOption}
-            description={<span>Google Map Style JSON. You can find a lot of beautiful templates ready to use here: <a href="https://snazzymaps.com/" target="_blank">SnazzyMaps</a>. Remove it and it will reset to the default style.</span>} />
-        </NekoSettings>
-      </>
-      }
-      {mglMapEngine === 'mapbox' &&
-      <>
-        <NekoTypo h2 style={{ marginTop: 10 }}>Settings for MapBox</NekoTypo>
-        <NekoSettings title="Token">
-          <NekoInput name="mapbox_token" type="text" value={mglMapBoxToken} onEnter={updateOption} onBlur={updateOption}
-            description={<span class="description">You can get a token for MapBox <a href="https://account.mapbox.com/access-tokens/" target="_blank">here</a>.</span>} />
-        </NekoSettings>
-        <NekoSettings title="Style">
-          <NekoTextArea name="mapbox_style" value={mglMapBoxStyle} onEnter={updateOption} onBlur={updateOption}
-            description={<span>The Mapbox Styles API lets you read and change map styles, fonts, and images. Learn how to  <a href="https://docs.mapbox.com/api/maps/styles/#retrieve-a-style" target="_blank">retrieve a style</a>. Remove it and it will reset to the default style.</span>} />
-        </NekoSettings>
-      </>
-      }
-      {mglMapEngine === 'maptiler' &&
-      <>
-        <NekoTypo h2 style={{ marginTop: 10 }}>Settings for MapTiler</NekoTypo>
-        <NekoSettings title="Token">
-          <NekoInput name="maptiler_token" type="text" value={mglMapTilerToken} onEnter={updateOption} onBlur={updateOption}
-            description={<span class="description">You can get a token for MapTiles <a href="https://cloud.maptiler.com/" target="_blank">here</a>.</span>} />
-        </NekoSettings>
-      </>
-      }
-    </NekoBlock>;
-
-  const jsxTiles =
-    <NekoBlock busy={busy} title="Tiles" className="primary">
-
-      <NekoSettings title="Gutter">
-        <div style={{ display: 'flex' }}>
-          <NekoInput name="tiles_gutter" type="number" value={mglTilesGutter} min="0" 
-            onEnter={updateOption} onBlur={updateOption} style={{ flex: 1, marginRight: 5 }} description="Desktop" />
-          <NekoInput name="tiles_gutter_tablet" type="number" value={mglTilesGutterTablet} min="0"
-            onEnter={updateOption} onBlur={updateOption} style={{ flex: 1, marginRight: 5 }} description="Tablet" />
-          <NekoInput name="tiles_gutter_mobile" type="number" value={mglTilesGutterMobile} min="0"
-            onEnter={updateOption} onBlur={updateOption} style={{ flex: 1 }} description="Mobile" />
-        </div>
-      </NekoSettings>
-
-      <NekoSettings title="Density">
-        <div style={{ display: 'flex' }}>
-          <NekoSelect scrolldown name="tiles_density" disabled={busy} 
-            value={mglTilesDensity} style={{ flex: 1, marginRight: 5 }} description="Desktop" onChange={updateOption}>
-            <NekoOption key='low' id='low' value='low' label="Low" />
-            <NekoOption key='medium' id='medium' value='medium' label="Medium" />
-            <NekoOption key='high' id='high' value='high' label="High" />
-          </NekoSelect>
-          <NekoSelect scrolldown name="tiles_density_tablet" disabled={busy} 
-            value={mglTilesDensityTablet} style={{ flex: 1, marginRight: 5 }} description="Tablet" onChange={updateOption}>
-            <NekoOption key='low' id='low' value='low' label="Low" />
-            <NekoOption key='medium' id='medium' value='medium' label="Medium" />
-            <NekoOption key='high' id='high' value='high' label="High" />
-          </NekoSelect>
-          <NekoSelect scrolldown name="tiles_density_mobile" disabled={busy} 
-            value={mglTilesDensityMobile} style={{ flex: 1 }} description="Mobile" onChange={updateOption}>
-            <NekoOption key='low' id='low' value='low' label="Low" />
-            <NekoOption key='medium' id='medium' value='medium' label="Medium" />
-            <NekoOption key='high' id='high' value='high' label="High" />
-          </NekoSelect>
-        </div>
-
-        <NekoTypo p style={{ marginBottom: 15 }}>
-          You can select the tile density for different devices: <b>Desktop</b>, <b>Tablet</b>, and <b>Mobile</b>. Each density setting offers three options: Low (1 image), Medium (~3 images), and High (~5 images).
-        </NekoTypo>
-
-      </NekoSettings>
-
-    </NekoBlock>;
-
-      const jsxMasonry =
-    <NekoBlock busy={busy} title="Masonry" className="primary">
-      <NekoSettings title="Gutter">
-        <NekoInput name="masonry_gutter" type="number" value={mglMasonryGutter} min="0" 
-          onEnter={updateOption} onBlur={updateOption} description="Space between the photos (in pixels)." />
-      </NekoSettings>
-      <NekoSettings title="Columns">
-        <NekoInput name="masonry_columns" type="number" value={mglMasonryColumns} min="1"
-          onEnter={updateOption} onBlur={updateOption} description="Ideal number of columns." />
-      </NekoSettings>
-      <NekoSettings title="Left to Right">
-        <NekoCheckbox name="masonry_left_to_right" disabled={busy} label="Enable"
-          checked={mglMasonryLeftToRight} onChange={updateOption}
-          description="This will reorder the images from left to right, instead of top to bottom." />
-      </NekoSettings>
-    </NekoBlock>;
-
   const jsxDesignTool = <>
       <NekoSettings title="Design Tool">
         <NekoCheckbox name="stylish_enabled" disabled={busy} label="Enable"
@@ -467,155 +308,6 @@ const Settings = () => {
         </>
       )}
     </>;
-
-  const jsxJustified =
-  <NekoBlock busy={busy} title="Justified" className="primary">
-    <NekoSettings title="Gutter">
-      <NekoInput name="justified_gutter" type="number" value={mglJustifiedGutter} min="0"
-        onEnter={updateOption} onBlur={updateOption} description="Space between the photos (in pixels)." />
-    </NekoSettings>
-    <NekoSettings title="Row Height">
-      <NekoInput name="justified_row_height" type="number" value={mglJustifiedRowHeight} min="0"
-        onEnter={updateOption} onBlur={updateOption} description="Ideal height of each row (in pixels)." />
-    </NekoSettings>
-
-    <NekoSettings title="Density">
-        <div style={{ display: 'flex' }}>
-          <NekoSelect scrolldown name="justified_density" disabled={busy} 
-            value={mglJustifiedDensity} style={{ flex: 1, marginRight: 5 }} description="Desktop" onChange={updateOption}>
-            <NekoOption key='low' id='low' value='low' label="Low" />
-            <NekoOption key='medium' id='medium' value='medium' label="Medium" />
-            <NekoOption key='high' id='high' value='high' label="High" />
-          </NekoSelect>
-          <NekoSelect scrolldown name="justified_density_tablet" disabled={busy} 
-            value={mglJustifiedDensityTablet} style={{ flex: 1, marginRight: 5 }} description="Tablet" onChange={updateOption}>
-            <NekoOption key='low' id='low' value='low' label="Low" />
-            <NekoOption key='medium' id='medium' value='medium' label="Medium" />
-            <NekoOption key='high' id='high' value='high' label="High" />
-          </NekoSelect>
-          <NekoSelect scrolldown name="justified_density_mobile" disabled={busy} 
-            value={mglJustifiedDensityMobile} style={{ flex: 1 }} description="Mobile" onChange={updateOption}>
-            <NekoOption key='low' id='low' value='low' label="Low" />
-            <NekoOption key='medium' id='medium' value='medium' label="Medium" />
-            <NekoOption key='high' id='high' value='high' label="High" />
-          </NekoSelect>
-        </div>
-
-        <NekoTypo p style={{ marginBottom: 15 }}>
-          You can select the tile density for different devices: <b>Desktop</b>, <b>Tablet</b>, and <b>Mobile</b>. Each density setting offers three options: Low (1 image), Medium (~3 images), and High (~5 images).
-        </NekoTypo>
-
-      </NekoSettings>
-
-  </NekoBlock>;
-
-  const jsxSquare =
-    <NekoBlock busy={busy} title="Square" className="primary">
-      <NekoSettings title="Gutter">
-        <NekoInput name="square_gutter" type="number" value={mglSquareGutter} min="0"
-          onEnter={updateOption} onBlur={updateOption} description="Space between the photos (in pixels)." />
-      </NekoSettings>
-      <NekoSettings title="Columns">
-        <NekoInput name="square_columns" type="number" value={mglSquareColumns} min="0"
-          onEnter={updateOption} onBlur={updateOption} description="Ideal number of columns." />
-      </NekoSettings>
-    </NekoBlock>;
-
-  const jsxCascade =
-    <NekoBlock busy={busy} title="Cascade" className="primary">
-      <NekoSettings title="Gutter">
-        <NekoInput name="cascade_gutter" type="number" value={mglCascadeGutter} min="0"
-          onEnter={updateOption} onBlur={updateOption} description="Space between the photos (in pixels)." />
-      </NekoSettings>
-    </NekoBlock>;
-
-  const jsxHorizontal =
-    <NekoBlock busy={busy} title="Horizontal" className="primary">
-      <NekoSettings title="Gutter">
-        <NekoInput name="horizontal_gutter" type="number" value={mglHorizontalGutter} min="0"
-          onEnter={updateOption} onBlur={updateOption} description="Space between the photos (in pixels)." />
-      </NekoSettings>
-      <NekoSettings title="Height">
-        <NekoInput name="horizontal_image_height" type="number" value={mglHorizontalImageHeight} min="200"
-          onEnter={updateOption} onBlur={updateOption} description="Height of the horizontal." />
-      </NekoSettings>
-      <NekoSettings title="Hide Scrollbar">
-        <NekoCheckbox name="horizontal_hide_scrollbar" disabled={busy} label="Enable"
-          checked={mglHorizontalHideScrollbar} onChange={updateOption} />
-      </NekoSettings>
-      <NekoSettings title="Scroll Warning">
-        <NekoCheckbox name="horizontal_scroll_warning" disabled={busy} label="Enable"
-          description="Tell your users that there are more images to see."
-          checked={mglHorizontalScrollWarning} onChange={updateOption} />
-      </NekoSettings>
-      <NekoSettings title="Native Horizontal Scroll">
-        <NekoCheckbox name="horizontal_native_scroll"
-          disabled={busy}
-          label="Enable"
-          description="Instead of using the vertical scroll to navigate through the images, you can use the horizontal scroll from your mouse or trackpad. This depends on the browser and device."
-          checked={mglHorizontalNativeScroll} onChange={updateOption} />
-      </NekoSettings>
-    </NekoBlock>;
-
-  const jsxCarousel =
-    <NekoBlock busy={busy} title="Carousel" className="primary">
-      <NekoSettings title="Gutter">
-        <NekoInput name="carousel_gutter" type="number" value={mglCarouselGutter} min="0"
-          onEnter={updateOption} onBlur={updateOption} description="Space between the photos (in pixels)." />
-      </NekoSettings>
-      <NekoSettings title="Height">
-        <NekoInput name="carousel_image_height" type="number" value={mglCarouselImageHeight} min="200"
-          onEnter={updateOption} onBlur={updateOption} description="Height of the carousel." />
-      </NekoSettings>
-      <NekoSettings title="Compact">
-        <NekoCheckbox name="carousel_compact" disabled={busy} label="Enable"
-          checked={mglCarouselCompact} onChange={updateOption}
-          description={`This will put the navigation items and the captions inside the carousel. ${mglCarouselAspectRatio ? '⚠️ Keep Aspect Ratio isn\'t recommended while using the Compact mode, this can create weird looking galleries !' : ''}`}
-        />
-      </NekoSettings>
-      <NekoSettings title="Immersive Captions">
-        <NekoCheckbox name="carousel_immersive" disabled={busy} label="Enable"
-          checked={mglCarouselImmersive} onChange={updateOption}
-          description="The captions will use the current image as a backdrop. This works better with the 'Compact' option enabled."
-        />
-      </NekoSettings>
-      <NekoSettings title="Arrow Navigation">
-        <NekoCheckbox name="carousel_arrow_nav_enabled" disabled={busy} label="Enable"
-          checked={mglCarouselArrowNavEnabled} onChange={updateOption}
-          description="This will add arrows to navigate through the carousel."  
-        />
-      </NekoSettings>
-      <NekoSettings title="Dot Navigation">
-        <NekoCheckbox name="carousel_dot_nav_enabled" disabled={busy} label="Enable"
-          checked={mglCarouselDotNavEnabled} onChange={updateOption}
-          description="This will add dots (each dot represents a slide) to navigate through the carousel."
-        />
-      </NekoSettings>
-      <NekoSettings title="Thumbnail Navigation">
-        <NekoCheckbox name="carousel_thumbnail_nav_enabled" disabled={busy} label="Enable"
-          checked={mglCarouselThumbnailNavEnabled} onChange={updateOption}
-          description="This will add thumbnails (preview of each slide) to navigate through the carousel."
-        />
-      </NekoSettings>
-      <NekoSettings title="Keep Aspect Ratio">
-        <NekoCheckbox name="carousel_aspect_ratio" disabled={busy} label="Enable"
-          checked={mglCarouselAspectRatio} onChange={updateOption}
-          description="This will keep the aspect ratio of the images. Otherwise, they will be sized to fit the carousel."
-        />
-      </NekoSettings>
-      <NekoSettings title="Autoplay">
-        <NekoCheckbox name="carousel_autoplay" disabled={busy} label="Enable"
-          checked={mglCarouselAutoplay} onChange={updateOption}
-          description="Adds a button to start a slideshow of the images."
-        />
-      </NekoSettings>
-      <NekoSettings title="Infinite">
-        <NekoCheckbox name="carousel_infinite" disabled={busy && !mglInfinite } label="Enable"
-          checked={mglCarouselInfinite} onChange={updateOption}
-          description="If you have already enbaled Infinite Scroll, you have the option to make it work with the Carousel."
-        />
-      </NekoSettings>
-    </NekoBlock>;
 
   const jsxLayout =
     <NekoSettings title="Layout">
@@ -683,7 +375,7 @@ const Settings = () => {
   const jsxTrunbcateCount =
     <NekoSettings title="Truncate Count">
       <NekoInput name="truncate_count" type="number" value={mglTruncateCount} min="0"
-        disabled={busy || !mglTruncateOnListing}
+        disabled={busy && !mglTruncateOnListing}
         requirePro={false} onEnter={updateOption} onBlur={updateOption}
         description="Number of images to show before truncating the gallery on listing pages. Set to 0 to hide Galleries on listing pages completely." />
     </NekoSettings>;
@@ -821,4 +513,107 @@ const Settings = () => {
         <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center' }}>
           <NekoButton variant="header" icon="book"
             onClick={() => window.open('https://meowapps.com/meow-gallery/tutorial/?utm_source=meow-gallery&utm_medium=plugin-tutorial', "_blank")}>
-            
+            Tutorial
+          </NekoButton>
+          <NekoButton variant="header" icon="tools" title='Settings' aria-label='Settings' active />
+        </div>
+      </NekoHeader>
+
+      <NekoWrapper>
+
+          <NekoColumn fullWidth>
+
+          <NekoIntro>
+            Welcome to Meow Gallery! 🎨 Build beautiful, blazing-fast galleries with WordPress naturally. Choose from multiple layouts, set defaults here, and override them per gallery. Works seamlessly with the core <a target="_blank" href="https://codex.wordpress.org/The_WordPress_Gallery">WordPress Gallery</a>, <a target="_blank" href="https://codex.wordpress.org/Gallery_Shortcode">Gallery Shortcode</a>, and Gutenberg.{!isPro && <> Get the <a target="_blank" href="https://meowapps.com/meow-gallery/">Pro version</a> for animations, infinite scroll, and advanced layouts like Carousel and Map! 💕</>}
+          </NekoIntro>
+
+          <NekoTabs keepTabOnReload={true} onChange={handleTabChange}>
+
+            <NekoTab title='Basics' key='basics'>
+              <NekoWrapper>
+
+                <NekoColumn minimal>
+                  <NekoBlock busy={busy} title="Defaults" className="primary">
+                    {jsxLayout}
+                    {jsxLink}
+                    {jsxAnimation}
+                    <NekoTypo p>Defaults can be overriden by using the attribute layout in the shortcode of the gallery, like:<br /> [gallery layout='masonry' animation='zoom-out'].</NekoTypo>
+                  </NekoBlock>
+                  <NekoBlock busy={busy} title="UI" className="primary">
+                    {jsxCaptionSource}
+                    {jsxCaptions}
+
+                    {mglCaptions !== "none" && jsxCaptionsAlignment}
+                    {mglCaptions != "none" && jsxCaptionsBackground}
+                    {jsxRightClick}
+                    {jsxDesignTool}
+                  </NekoBlock>
+
+                </NekoColumn>
+
+                <NekoColumn minimal>
+
+                  <NekoBlock busy={busy} title="Optimization" className="primary">
+                    {jsxImageSize}
+                    {jsxTruncateOnListing}
+                    {mglTruncateOnListing && jsxTrunbcateCount}
+                    {jsxUseAttachmentsOnEmpty}
+                    {jsxGalleryShortcodeOverride}
+                    {jsxSkeletonLoading}
+                  </NekoBlock>
+
+                  <NekoBlock busy={busy} title="Infinite Scroll" className="primary">
+                    {jsxInfinite}
+                    {jsxInfiniteExtraHeight}
+                    {jsxLoadings}
+                  </NekoBlock>
+
+                </NekoColumn>
+              
+              </NekoWrapper>
+            </NekoTab>
+
+            <NekoTab title='Layouts' key='layouts'>
+              <NekoWrapper>
+                <LayoutsTab options={options} busy={busy} updateOption={updateOption} />
+              </NekoWrapper>
+            </NekoTab>
+
+            <NekoTab title='Pro Layouts' key='pro-layouts' requirePro={!isRegistered}>
+              <NekoWrapper>
+                <LayoutsTab options={options} busy={busy} updateOption={updateOption} layouts={['carousel', 'map']} />
+              </NekoWrapper>
+            </NekoTab>
+
+            <NekoTab title='Galleries & Collections' key='galleries-collections'>
+              <NekoWrapper>
+
+              {jsxManagers}
+
+              </NekoWrapper>
+            </NekoTab>
+
+            <NekoTab title='Advanced' key='advanced'>
+                <NekoBlock busy={busy} title="Maintenance" className="primary">
+                  {jsxDebugLogs}
+                  {jsxExportOptions}
+                  {jsxImportOptions}
+                  {jsxResetOptions}
+                </NekoBlock>
+            </NekoTab>
+
+            <NekoTab title='License' key='license'>
+              <LicenseBlock domain={domain} prefix={prefix} isPro={isPro} isRegistered={isRegistered} />
+            </NekoTab>
+
+          </NekoTabs>
+
+        </NekoColumn>
+      </NekoWrapper>
+      
+    </NekoPage>
+	);
+};
+
+export default Settings;
+```

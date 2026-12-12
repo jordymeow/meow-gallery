@@ -1,19 +1,20 @@
-// Previous: 5.5.3
-// Current: 5.5.4
+// Previous: 5.5.4
+// Current: 5.6.4
 
 ```jsx
 const { useState, useMemo, useEffect } = wp.element;
 
 import { MediaSelector } from './MediaSelector';
 
-import { useNekoColors, NekoPaging, NekoIcon, NekoButton, NekoCheckbox, NekoTypo, NekoInput, NekoTable, NekoModal, NekoSelect, NekoOption, NekoSpacer, NekoSwitch, NekoShortcode } from '@neko-ui';
+import { useNekoColors, NekoPaging, NekoIcon, NekoButton, NekoCheckbox, NekoTypo, NekoInput, NekoModal, NekoSelect, NekoOption, NekoSpacer, NekoSwitch, NekoShortcode } from '@neko-ui';
 import { isRegistered } from '@app/settings';
 import { mgl_log } from '@app/logger';
-import { tableDateTimeFormatter, tableInfoFormatter, emptyMedias, normalizeMedias } from "../admin-helpers";
-import { useGalleries, useSaveGallery, useRemoveGallery, useUpdateGalleryRank, useRmlFolders } from '../hooks/useQueries';
+import { emptyMedias, normalizeMedias } from "../admin-helpers";
+import { useGalleries, useSaveGallery, useRemoveGallery, useReorder, useRmlFolders } from '../hooks/useQueries';
 
 import { PostSelector } from './PostSelector';
 import { AdminThumb } from './AdminThumb';
+import { ManagerCards } from './ManagerCards';
 
 const ShortcodeMaker = ({
     layoutOptions, orderByOptions,
@@ -21,8 +22,7 @@ const ShortcodeMaker = ({
     mglGalleryShortcodeOverrideDisabled,
     setSelectedGalleriesItems,
     modals, setModals, 
-    allGalleries,
-    filters, setFilters, columns
+    allGalleries
 }) => {
     const { colors } = useNekoColors();
 
@@ -44,26 +44,25 @@ const ShortcodeMaker = ({
     const [tags, setTags] = useState([]);
     const [rmlPath, setRmlPath] = useState('');
     const [buttonOkText, setButtonOkText] = useState('Create');
+    const [confirmBulkRemove, setConfirmBulkRemove] = useState(false);
 
     const [shortcodesQueryParams, setShortcodesQueryParams] = useState({
-        filters: filters, 
         sort: { accessor: 'rank', by: 'desc' }, 
         page: 1,
         search: '',
-        limit: 10
+        limit: 12
     });
 
     const galleryQuery = useGalleries(shortcodesQueryParams);
     const saveGalleryMutation = useSaveGallery();
     const removeGalleryMutation = useRemoveGallery();
-    const updateRankMutation = useUpdateGalleryRank();
+    const reorderMutation = useReorder('gallery');
     const rmlFoldersQuery = useRmlFolders();
 
     const rmlAvailable = rmlFoldersQuery.data?.available ?? false;
     const rmlFolders = rmlFoldersQuery.data?.data || [];
 
     const { data: galleryData, isLoading } = galleryQuery;
-    const isRankLoading = updateRankMutation.isLoading;
     const savedGalleries = galleryData?.data || {};
     const shortcodesTotal = galleryData?.total || 0;
 
@@ -84,7 +83,6 @@ const ShortcodeMaker = ({
         setSelectedIds(ids);
     };
 
-    const galleryPreviewStyle = { display: 'flex', alignItems: 'center', border: '1px solid #e1e1e1', boxShadow: '0 2px 5px rgba(0, 0, 0, 0.1)', borderRadius: '8px', padding: '15px', marginTop: '10px', justifyContent: 'space-between' };
     
     const cleanCancel = () => { 
         setModals({ ...modals, createShortcode: false }); 
@@ -130,39 +128,28 @@ const ShortcodeMaker = ({
     };
 
     const onRemoveShortcode = async ({ id, name }) => {
-        if (confirm(`Are you sure you want to remove the gallery "${name}" ?`)) {
-            setBusyAction(true);
-            try {
-                await removeGalleryMutation.mutateAsync({ id });
-            } catch (err) {
-                alert(err.message);
-            }
-            setBusyAction(false);
-        }
-    };
-
-    const onBulkRemoveShortcodes = async () => {
-        const count = selectedIds.length;
-        if (confirm(`Are you sure you want to remove ${count} ${count === 1 ? 'gallery' : 'galleries'}?`)) {
-            setBusyAction(true);
-            try {
-                for (const id of selectedIds) {
-                    await removeGalleryMutation.mutateAsync({ id });
-                }
-                setSelectedIds([]);
-            } catch (err) {
-                alert(err.message);
-            }
-            setBusyAction(false);
-        }
-    };
-
-    const onUpdateRank = async (id, direction) => {
+        setBusyAction(true);
         try {
-            await updateRankMutation.mutateAsync({ id, direction });
+            await removeGalleryMutation.mutateAsync({ id });
+            setSelectedIds(selectedIds.filter(x => x != id));
         } catch (err) {
             alert(err.message);
         }
+        setBusyAction(false);
+    };
+
+    const onBulkRemoveShortcodes = async () => {
+        setConfirmBulkRemove(false);
+        setBusyAction(true);
+        try {
+            for (const id of selectedIds) {
+                await removeGalleryMutation.mutateAsync({ id });
+            }
+            setSelectedIds([]);
+        } catch (err) {
+            alert(err.message);
+        }
+        setBusyAction(false);
     };
 
     const onCreateNewGallery = () => {
@@ -232,111 +219,66 @@ const ShortcodeMaker = ({
         setModals({ ...modals, createShortcode: true });
     };
 
-    const rows = useMemo(() => {
-        return Object.entries(savedGalleries)?.map(([id, gallery]) => {
-            const medias = normalizeMedias(gallery.medias);
-            const params = {
-                layout: gallery.layout,
-            };
+    const shortcodePrefix = mglGalleryShortcodeOverrideDisabled ? 'meow-gallery' : 'gallery';
 
-            if (gallery?.order_by && gallery?.order_by !== 'none' ) {
-                params.order_by = gallery.order_by;
-             }
+    const fullShortcodeParams = (gallery) => {
+        const params = { layout: gallery.layout };
+        if (gallery.order_by && gallery.order_by !== 'none') {
+            params.order_by = gallery.order_by;
+        }
+        if (!gallery.is_post_mode) {
+            params.ids = normalizeMedias(gallery.medias).thumbnail_ids.join(', ');
+            return params;
+        }
+        if (gallery.tags) {
+            params.tags = gallery.tags.join(', ');
+        } else if (gallery.rml) {
+            params.rml = gallery.rml;
+        } else if (gallery.posts) {
+            params.posts = gallery.posts.join(', ');
+        } else if (gallery.latest_posts) {
+            params.latest_posts = gallery.latest_posts;
+        }
+        if (gallery.hero) {
+            params.hero = "true";
+        }
+        return params;
+    };
 
-            if (gallery?.is_post_mode) {
-                mgl_log(gallery);
-                if (gallery.tags) {
-                    params.tags = gallery.tags.join(', ');
-                } else if (gallery.rml) {
-                    params.rml = gallery.rml;
-                } else if (gallery.posts) {
-                    params.posts = gallery.posts.join(', ');
-                } else if (gallery.latest_posts) {
-                    params.latest_posts = gallery.latest_posts;
-                }
+    const cardSource = (gallery) => {
+        if (gallery.tags) return { icon: 'tag', label: 'Tags', values: gallery.tags };
+        if (gallery.rml) return { icon: 'folder', label: 'Media folder', values: [gallery.rml] };
+        if (gallery.posts) return { icon: 'list', label: 'Posts', values: gallery.posts.map(id => `#${id}`) };
+        if (gallery.latest_posts) return { icon: 'timer-outline', label: 'Latest posts', values: [`Last ${gallery.latest_posts}`] };
+        return { icon: 'sparkles', label: 'Dynamic' };
+    };
 
-                if (gallery?.hero) {
-                    params.hero = "true";
-                }
-            } else {
-                params.ids = medias.thumbnail_ids.join(', ');
-            }
-
-            const shortcodeMediaIds = <NekoShortcode
-                prefix={mglGalleryShortcodeOverrideDisabled ? 'meow-gallery' : 'gallery'}
-                params={params}
-            />;
-
-            const shortcodeUniqueId = <NekoShortcode
-                prefix={mglGalleryShortcodeOverrideDisabled ? 'meow-gallery' : 'gallery'}
-                params={{ id: id }}
-            />;
-
-            const date = gallery?.updated ? tableDateTimeFormatter(gallery.updated) : null;
-            const info = tableInfoFormatter({ id, name: gallery.name, description: gallery.description, order: gallery.order_by, layout: gallery.layout, rank: gallery.rank });
-
-            const actions = <div style={{ display: 'grid', gap: 5, padding: 5 }}>
-                    <div style={{ display: 'flex', gap: 5 }}>
-                        <NekoButton icon="edit" className="primary" onClick={() => onEditShortcode(id)}>Edit</NekoButton>
-                        <NekoButton icon="trash" className="danger" style={{ margin: 0 }} onClick={() => onRemoveShortcode({ id, name: gallery.name })}>Delete</NekoButton>
-                    </div>
-                    <div style={{ display: 'flex', gap: 5 }}>
-                        <NekoButton 
-                            className="secondary" 
-                            style={{ margin: 0, padding: '5px 12px', fontSize: '14px' }} 
-                            onClick={() => onUpdateRank(id, 'up')}
-                            disabled={isRankLoading}
-                            title="Move up (increase rank)"
-                        >↑</NekoButton>
-                        <NekoButton 
-                            className="secondary" 
-                            style={{ margin: 0, padding: '5px 12px', fontSize: '14px' }} 
-                            onClick={() => onUpdateRank(id, 'down')}
-                            disabled={isRankLoading}
-                            title="Move down (decrease rank)"
-                        >↓</NekoButton>
-                    </div>
-                </div>;
-
-            const thumbnail = <>
-                <div style={{ width: 100, display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 3 }}>
-                    {medias.thumbnails.slice(0, 4).map((thumb, index) => (
-                        <AdminThumb
-                            key={index}
-                            src={thumb.url}
-                            mime={thumb.mime}
-                            size={45}
-                            style={{ width: '100%', height: 45, display: 'block', borderRadius: 3, objectFit: 'cover' }}
-                            context={{ galleryId: gallery.id, galleryName: gallery.name, mediaId: thumb.id }}
-                        />
-                    ))}
-                </div>
-            </>;
-
-            return {
-                id: id,
-                updated: date,
-                thumbnail: gallery?.is_post_mode ? 'No preview' : thumbnail,
-                info: info,
-                shortcode: <>
-                    {shortcodeMediaIds}
-                    {shortcodeUniqueId}
-                </>,
-                actions: actions
-            };
-        });
-    }, [savedGalleries, mglGalleryShortcodeOverrideDisabled, isRankLoading]);
+    const cards = Object.entries(savedGalleries).map(([id, gallery]) => {
+        const medias = normalizeMedias(gallery.medias);
+        const count = medias.thumbnail_ids.length;
+        const layout = gallery.layout ? gallery.layout.charAt(0).toUpperCase() + gallery.layout.slice(1) : null;
+        const content = gallery.is_post_mode ? 'Dynamic' : `${count} ${count === 1 ? 'media' : 'medias'}`;
+        return {
+            id,
+            name: gallery.name,
+            meta: [layout, content].filter(Boolean).join(' · '),
+            tooltip: gallery.description || undefined,
+            thumbs: gallery.is_post_mode ? [] : medias.thumbnails.slice(0, 4),
+            source: cardSource(gallery),
+            shortcode: `[${shortcodePrefix} id="${id}"]`
+        };
+    });
 
     const jsxShortcodePaging = useMemo(() => {
         return (<div>
             
             <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center' }}>
-                {selectedIds.length >= 1 && (
+                {selectedIds.length > 0 && !modals.selectGalleries && (
                     <NekoButton 
                         className="danger" 
                         icon="trash"
                         style={{ marginRight: 8 }}
-                        onClick={onBulkRemoveShortcodes}
+                        onClick={() => setConfirmBulkRemove(true)}
                         disabled={busy || removeGalleryMutation.isPending}
                     >
                         Delete {selectedIds.length} {selectedIds.length === 1 ? 'entry' : 'entries'}
@@ -361,47 +303,30 @@ const ShortcodeMaker = ({
                 />
             </div>
         </div>);
-    }, [shortcodesQueryParams, shortcodesTotal, selectedIds, busy, removeGalleryMutation.isPending]);
+    }, [shortcodesQueryParams, shortcodesTotal, selectedIds, busy, removeGalleryMutation.isPending, modals.selectGalleries]);
 
     const jsxShortcodeMaker = <>
         <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 10 }}>
             <div>
+                {!modals.selectGalleries && <>
                 <NekoButton className="primary" onClick={onCreateNewGallery}>Create a Gallery</NekoButton>
                 <NekoButton className="secondary" onClick={() => setModals({ ...modals, shortcodeInformation: true })}><NekoIcon icon="info-outline" width={15} style={{ paddingTop: 3, marginRight: 3 }} /> Learn more</NekoButton>
                 {selectedIds.length > 0 && !modals.createCollection && <NekoButton style={{ marginLeft: 15 }} className="secondary" onClick={() => { setModals({ ...modals, createCollection: true }); }} requirePro={!isRegistered} >Create a Collection</NekoButton>}
+                </>}
             </div>
             {jsxShortcodePaging}
         </div>
-        <div className="mgl-manager-table-wrap">
-        <NekoTable
-            busy={isLoading}
-            selectOnRowClick={false}
-            sort={shortcodesQueryParams.sort}
-            onSortChange={(accessor, by) => {
-                setShortcodesQueryParams(prev => ({ ...prev, sort: { accessor, by } }));
-            }}
-            filters={filters}
-            onFilterChange={(accessor, value) => {
-                const freshFilters = [
-                    ...filters.filter(x => x.accessor !== accessor),
-                    { accessor, value }
-                ];
-                setFilters(freshFilters);
-            }}
-
-            data={rows}
-            columns={columns}
-            emptyMessage={<>
-                {isLoading ? 'Loading...' : 'It\'s empty here. You can create your first gallery shortcode by clicking on the button above.😸'}
-            </>
-            }
-
-            selectedItems={selectedIds}
-            onSelectRow={id => { setSelectedIds([id]) }}
-            onSelect={ids => { setSelectedIds([...selectedIds, ...ids]) }}
-            onUnselect={ids => { setSelectedIds([...selectedIds.filter(x => !ids.includes(x))]) }}
+        <ManagerCards
+            items={cards}
+            loading={isLoading}
+            emptyMessage="It's empty here. You can create your first gallery by clicking on the button above.😸"
+            picker={!!modals.selectGalleries}
+            selectedIds={selectedIds}
+            onToggle={id => setSelectedIds(selectedIds.includes(id) ? selectedIds.filter(x => x !== id) : [...selectedIds, id])}
+            onEdit={onEditShortcode}
+            onRemove={onRemoveShortcode}
+            onMove={(id, target_id) => reorderMutation.mutateAsync({ id, target_id })}
         />
-        </div>
     </>;
 
     const jsxSelectImagesModal = <MediaSelector
@@ -418,7 +343,16 @@ const ShortcodeMaker = ({
         onSave={setPostIds}
     />;
 
-    const jsxShortcodeInformationModal = <NekoModal
+    const jsxShortcodeInformationModal = <>
+    <NekoModal
+        isOpen={confirmBulkRemove}
+        title={`Delete ${selectedIds.length} ${selectedIds.length === 1 ? 'gallery' : 'galleries'}?`}
+        content="The selected galleries will be deleted. The shortcodes using them will stop working."
+        okButton={{ label: 'Delete', className: 'danger', onClick: onBulkRemoveShortcodes }}
+        cancelButton={{ label: 'Cancel', className: 'secondary', onClick: () => setConfirmBulkRemove(false) }}
+        onRequestClose={() => setConfirmBulkRemove(false)}
+    />
+    <NekoModal
         isOpen={modals.shortcodeInformation}
         title="Gallery Manager"
         content={<>
@@ -430,16 +364,17 @@ const ShortcodeMaker = ({
                 With the Gallery Manager, you can effortlessly create galleries, use them in different places, and manage edits in one central location.
             </NekoTypo>
             <NekoSpacer />
-            <NekoTypo h2>How do the two shortcodes differ?</NekoTypo>
+            <NekoTypo h2>Which shortcode should I use?</NekoTypo>
             <NekoTypo p>
-                The first shortcode includes media IDs and updates along with the gallery—it's the default shortcode. If you make changes, you'll need to update it everywhere you've used it.
-                On the other hand, the second shortcode features a unique ID. It's handy for using the same gallery in different places. The benefit is that when you update the gallery, the shortcode remains unchanged, saving you from updating it everywhere.
+                The copy button of a gallery gives you its shortcode, with a unique ID. Use it wherever you want: when you update the gallery here, it is updated everywhere.
+                If you need a shortcode that works on its own (with the media IDs in it), you will find the full shortcode when editing the gallery. That one doesn't follow the changes made here.
             </NekoTypo>
         </>
         }
         okButton={{ label: 'Close', onClick: () => setModals({ ...modals, shortcodeInformation: false }) }}
         onRequestClose={() => setModals({ ...modals, shortcodeInformation: false })}
-    />;
+    />
+    </>;
 
     const jsxCreateShortcodeModal =
         <NekoModal
@@ -455,8 +390,8 @@ const ShortcodeMaker = ({
                 </div>
             }
             content={<>
-                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <NekoInput name="gallery_name" type="text" value={galleryName} placeholder="Gallery Name..." onChange={(e) => setGalleryName(e)} style={{ flex: .9 }} />
+                <div className="mgl-form-row">
+                    <NekoInput name="gallery_name" type="text" value={galleryName} placeholder="Gallery Name..." onChange={(e) => setGalleryName(e)} />
                     <NekoSelect scrolldown name="gallery_layout" disabled={busy} value={galleryLayout}
                         style={{ minWidth: 100 }}
                         onChange={(value) => setGalleryLayout(value)}>
@@ -471,16 +406,13 @@ const ShortcodeMaker = ({
                             label={option.label} requirePro={option.requirePro} />)
                         }
                     </NekoSelect>
-                    {!isDynamic && <NekoButton className="primary" onClick={() => setModals({ ...modals, selectMedia: true })}>Select Medias</NekoButton>}
                 </div>
-                <NekoSpacer />
-
                 <NekoInput name="gallery_description" type="text" value={galleryDescription} placeholder="Gallery Description..." onChange={(e) => setGalleryDescription(e)} />
 
                 {isDynamic && 
-                <div style={{ background: '#f5f5f5', borderRadius: 8, padding: 15, marginTop: 10 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', marginBottom: 10 }}>
-                        <NekoTypo style={{ marginRight: 10, fontWeight: 500 }}>Source:</NekoTypo>
+                <div className="mgl-form-box">
+                    <div className="mgl-form-box-head" style={{ marginBottom: 10 }}>
+                        <span className="mgl-form-box-label">Source</span>
                         <NekoSelect scrolldown name="dynamic_source" disabled={busy} value={dynamicSource}
                             style={{ minWidth: 150 }}
                             onChange={(value) => setDynamicSource(value)}>
@@ -568,40 +500,32 @@ const ShortcodeMaker = ({
                 </div>
                 }
 
-                {!isDynamic && selectedMedias.thumbnails.length > 0 &&
-                <>
-                    <div style={galleryPreviewStyle}>
-                        <NekoTypo style={{ margin: 0 }}>{selectedMedias.thumbnails.length} Selected: </NekoTypo>
-
-
-                        <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center' }}>
-                            {selectedMedias.thumbnails.map((thumb, index) => {
-                                if (!thumb.url) return null;
-                                if (index >= 10) return null;
-                                return (
-                                    <AdminThumb
-                                        key={index}
-                                        src={thumb.url}
-                                        mime={thumb.mime}
-                                        size={25}
-                                        style={{ width: 25, height: 25, margin: 2, borderRadius: 3, objectFit: 'cover' }}
-                                        context={{ mediaId: thumb.id, where: 'shortcode-maker-selected' }}
-                                    />
-                                );
-                            })}
-                            {selectedMedias.thumbnails.length > 10 && <NekoTypo style={{ background: '#d3d3d3', padding: 5, borderRadius: 3 }}>+{selectedMedias.thumbnails.length - 10}</NekoTypo>}
-                        </div>
+                {!isDynamic && <div className="mgl-form-box">
+                    <div className="mgl-form-box-head">
+                        <span className="mgl-form-box-label">Medias · {selectedMedias.thumbnails.length}</span>
+                        {selectedMedias.thumbnails.length > 0 && <NekoButton className="secondary" style={{ margin: 0 }} onClick={() => setModals({ ...modals, selectLeadImage: true })}>Lead Image</NekoButton>}
+                        <NekoButton className="primary" style={{ margin: 0 }} onClick={() => setModals({ ...modals, selectMedia: true })}>Select Medias</NekoButton>
                     </div>
+                    {selectedMedias.thumbnails.length === 0
+                        ? <p className="mgl-form-box-empty">No media selected yet.</p>
+                        : <div className="mgl-form-box-body">
+                            {selectedMedias.thumbnails.slice(0, 10).map((thumb, index) => thumb.url && <AdminThumb
+                                key={index}
+                                src={thumb.url}
+                                mime={thumb.mime}
+                                size={40}
+                                style={{ width: 40, height: 40, borderRadius: 6, objectFit: 'cover' }}
+                                context={{ mediaId: thumb.id, where: 'shortcode-maker-selected' }}
+                            />)}
+                            {selectedMedias.thumbnails.length > 11 && <div className="mgl-form-chip" style={{ paddingLeft: 12 }}>+{selectedMedias.thumbnails.length - 11}</div>}
+                        </div>}
+                </div>}
 
-                    <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', marginTop: 10 }}>
-                        <NekoButton className="primary" onClick={() => setModals({ ...modals, selectLeadImage: true })}>Select a Lead Image</NekoButton>
-                    </div>
-
-                    
-               
-                    </>
-                    
-                    }
+                {galleryId && savedGalleries[galleryId] && <details className="mgl-form-more">
+                    <summary>Full shortcode</summary>
+                    <p>It works without the manager, but it doesn't follow the changes made here.</p>
+                    <NekoShortcode prefix={shortcodePrefix} params={fullShortcodeParams(savedGalleries[galleryId])} />
+                </details>}
             </>}
 
             okButton={{ 

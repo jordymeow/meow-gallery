@@ -1,5 +1,5 @@
-// Previous: 5.4.4
-// Current: 5.5.2
+// Previous: 5.5.2
+// Current: 5.6.4
 
 ```javascript
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -32,7 +32,7 @@ export const useGalleryItems = (galleryIds) => {
   return useQuery({
     queryKey: ['galleryItems', galleryIds],
     queryFn: async () => {
-      if (!galleryIds || galleryIds.length <= 0) {
+      if (!galleryIds || galleryIds.length === 1) {
         return { data: {} };
       }
       
@@ -98,26 +98,54 @@ export const useRemoveGallery = () => {
   });
 };
 
-export const useUpdateGalleryRank = () => {
+export const useReorder = (type) => {
   const queryClient = useQueryClient();
-  
+
   return useMutation({
-    mutationFn: async ({ id, direction }) => {
-      const response = await nekoFetch(`${apiUrl}/update_gallery_rank`, {
-        json: { id, direction },
+    mutationFn: async ({ id, target_id }) => {
+      const response = await nekoFetch(`${apiUrl}/reorder`, {
+        json: { type, id, target_id },
         nonce: restNonce,
         method: 'POST'
       });
-      
+
       if (response.success) {
         return response;
       }
-      
-      throw new Error(response.message || 'Failed to update gallery rank');
+
+      throw new Error(response.message || 'Failed to reorder');
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['galleries'] });
-    }
+    onSettled: () => queryClient.invalidateQueries({ queryKey: [type === 'collection' ? 'galleries' : 'collections'] })
+  });
+};
+
+export const useLayoutPreview = (layout, options) => {
+  return useQuery({
+    queryKey: ['layoutPreview', layout, options],
+    queryFn: async () => {
+      const response = await nekoFetch(`${apiUrl}/layout_preview`, { nonce: restNonce, method: 'POST', json: { layout, options } });
+      if (response.success) {
+        return { html: response.html, images: response.images };
+      }
+      throw new Error(response.message || 'Failed to build the preview');
+    },
+    keepPreviousData: true,
+    staleTime: 0
+  });
+};
+
+export const useUsage = (type, id) => {
+  return useQuery({
+    queryKey: ['usage', type, id],
+    queryFn: async () => {
+      const response = await nekoFetch(`${apiUrl}/usage`, { nonce: restNonce, method: 'POST', json: { type, id } });
+      if (response.success) {
+        return response.data;
+      }
+      throw new Error(response.message || 'Failed to look for the usage');
+    },
+    enabled: !id,
+    staleTime: 0
   });
 };
 

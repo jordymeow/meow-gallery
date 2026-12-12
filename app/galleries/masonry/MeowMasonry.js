@@ -1,7 +1,7 @@
-// Previous: 5.1.6
-// Current: 5.6.3
+// Previous: 5.6.3
+// Current: 5.6.4
 
-```jsx
+```javascript
 import { useRef, useEffect, useLayoutEffect, useState } from "preact/hooks";
 import { MeowGalleryItem } from "../components/MeowGalleryItem";
 import useMeowGalleryContext from "../context";
@@ -9,7 +9,7 @@ import useMeowGalleryContext from "../context";
 const getColumnCount = (columns) => {
   if (window.matchMedia('(max-width: 600px)').matches) return 1;
   if (window.matchMedia('(max-width: 800px)').matches) return 2;
-  return columns || 3;
+  return parseInt(columns, 10) || 3;
 };
 
 export const imageRatio = (image) => (image?.meta?.width && image?.meta?.height) ? image.meta.height / image.meta.width : 1;
@@ -19,6 +19,7 @@ const layoutStableMasonry = (container, columns, leftToRight, images) => {
   const count = getColumnCount(columns);
   container.style.columnCount = 'auto';
   container.style.position = 'relative';
+  container.style.width = '100%';
   items.forEach((item) => {
     item.style.position = 'absolute';
     item.style.width = `${100 / count}%`;
@@ -98,7 +99,7 @@ export const MeowMasonry = () => {
 
   useEffect(() => {
 
-    if( !masonryLeftToRight && stable ) { return; }
+    if( !masonryLeftToRight || stable ) { return; }
 
     const handleMasonryLayout = () => {
       const computedStyle = window.getComputedStyle(masonryDiv.current);
